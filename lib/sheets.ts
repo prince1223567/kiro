@@ -2,8 +2,6 @@ import { google } from "googleapis";
 
 export interface Customer {
   email: string;
-  name: string;
-  extra?: string;
 }
 
 export async function fetchCustomers(): Promise<Customer[]> {
@@ -18,7 +16,7 @@ export async function fetchCustomers(): Promise<Customer[]> {
   const sheets = google.sheets({ version: "v4", auth });
 
   const sheetId = process.env.GOOGLE_SHEET_ID!;
-  const range = process.env.GOOGLE_SHEET_RANGE || "Sheet1!A2:C";
+  const range = process.env.GOOGLE_SHEET_RANGE || "Sheet1!A2:A";
 
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
@@ -26,12 +24,15 @@ export async function fetchCustomers(): Promise<Customer[]> {
   });
 
   const rows = res.data.values || [];
-  // Expected columns: Email | Name | (optional extra)
-  return rows
-    .map((row) => ({
-      email: (row[0] || "").trim(),
-      name: (row[1] || "").trim(),
-      extra: (row[2] || "").trim(),
-    }))
-    .filter((c) => /\S+@\S+\.\S+/.test(c.email));
+  // Single column: email only
+  const seen = new Set<string>();
+  const out: Customer[] = [];
+  for (const row of rows) {
+    const email = (row[0] || "").trim().toLowerCase();
+    if (!email || !/\S+@\S+\.\S+/.test(email)) continue;
+    if (seen.has(email)) continue;
+    seen.add(email);
+    out.push({ email });
+  }
+  return out;
 }
