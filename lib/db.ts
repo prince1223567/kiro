@@ -12,7 +12,6 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS sent_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL,
-    name TEXT,
     subject TEXT,
     status TEXT,
     error TEXT,
@@ -36,10 +35,26 @@ db.exec(`
     subject TEXT,
     body TEXT,
     total INTEGER,
-    success INTEGER,
-    failed INTEGER,
+    success INTEGER DEFAULT 0,
+    failed INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'queued',
     created_at TEXT DEFAULT (datetime('now'))
   );
+
+  CREATE TABLE IF NOT EXISTS queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER,
+    email TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    status TEXT DEFAULT 'pending',
+    error TEXT,
+    queued_at TEXT DEFAULT (datetime('now')),
+    sent_at TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_queue_status ON queue(status);
+  CREATE INDEX IF NOT EXISTS idx_queue_campaign ON queue(campaign_id);
 `);
 
 export default db;
@@ -53,10 +68,10 @@ export function todayCount(): number {
   return row.c;
 }
 
-export function logSend(email: string, name: string, subject: string, status: string, error?: string) {
+export function logSend(email: string, subject: string, status: string, error?: string) {
   db.prepare(
-    "INSERT INTO sent_log (email, name, subject, status, error) VALUES (?,?,?,?,?)"
-  ).run(email, name, subject, status, error || null);
+    "INSERT INTO sent_log (email, subject, status, error) VALUES (?,?,?,?)"
+  ).run(email, subject, status, error || null);
 }
 
 export function saveReply(r: {
@@ -88,5 +103,6 @@ export function getStats() {
   const today = todayCount();
   const replies = (db.prepare("SELECT COUNT(*) AS c FROM replies").get() as any).c;
   const unread = (db.prepare("SELECT COUNT(*) AS c FROM replies WHERE is_read=0").get() as any).c;
-  return { total, today, replies, unread };
+  const pending = (db.prepare("SELECT COUNT(*) AS c FROM queue WHERE status='pending'").get() as any).c;
+  return { total, today, replies, unread, pending };
 }
